@@ -1,0 +1,32 @@
+{
+  "pullRequest": {
+    "owner": "octocat",
+    "repo": "Hello-World",
+    "number": 1
+  },
+  "fileReviews": [],
+  "summary": {
+    "totalFiles": 0,
+    "overallScore": 0,
+    "criticalIssues": 0,
+    "highPriorityTests": 0,
+    "refactoringOpportunities": 0
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "access",
+      "description": "Unable to fetch PR #1 from octocat/Hello-World. GitHub CLI authentication is not available in this environment. No files could be analyzed.",
+      "files": []
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-11-27T00:00:00Z",
+    "duration": 68395,
+    "agentVersions": {
+      "code-quality-analyzer": "unavailable",
+      "test-coverage-analyzer": "unavailable",
+      "refactoring-suggester": "unavailable"
+    }
+  }
+}

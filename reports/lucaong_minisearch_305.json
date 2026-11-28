@@ -1,0 +1,324 @@
+{
+  "pullRequest": {
+    "owner": "lucaong",
+    "repo": "minisearch",
+    "number": 305
+  },
+  "fileReviews": [
+    {
+      "file": "src/MiniSearch.ts",
+      "codeQuality": {
+        "file": "src/MiniSearch.ts",
+        "issues": [
+          {
+            "line": 1702,
+            "severity": "high",
+            "category": "security",
+            "description": "Insufficient input validation for filter function. No type checking that filter parameter is actually a function before execution at line 1711, which will cause runtime errors if filter is not callable.",
+            "suggestion": "Add explicit type guard: if (filter && typeof filter !== 'function') { throw new TypeError('filter must be a function'); } before calling filter(result)."
+          },
+          {
+            "line": 1711,
+            "severity": "high",
+            "category": "best-practice",
+            "description": "No validation of filter return value. Code assumes filter(result) returns a boolean but doesn't validate, allowing falsy values like 0, '', null to bypass filtering unexpectedly.",
+            "suggestion": "Validate return type: const shouldInclude = filter(result); if (typeof shouldInclude !== 'boolean') { throw new TypeError(...); } if (!shouldInclude) { combined.delete(docId); }"
+          },
+          {
+            "line": 1704,
+            "severity": "medium",
+            "category": "best-practice",
+            "description": "Dangerous Map mutation pattern. Using forEach with simultaneous delete operations on the same Map is fragile and can lead to unexpected iteration behavior.",
+            "suggestion": "Collect IDs to delete first, then delete in a separate pass: const toDelete = []; for (const [docId, rawValue] of combined) { ... if (!filter(result)) { toDelete.push(docId); } } toDelete.forEach(id => combined.delete(id));"
+          },
+          {
+            "line": 1970,
+            "severity": "medium",
+            "category": "best-practice",
+            "description": "No error handling in makeResult() when Object.assign() assigns stored fields. If stored fields contain non-serializable values or property assignment fails, error propagates uncaught.",
+            "suggestion": "Wrap in try-catch: try { Object.assign(result, this._storedFields.get(docId) || {}); } catch (error) { console.warn(`Failed to assign stored fields for document ${docId}:`, error); }"
+          },
+          {
+            "line": 1702,
+            "severity": "medium",
+            "category": "best-practice",
+            "description": "Inconsistent filter application across query types. Filters can be applied at both individual query level (line 1381 in executeQuery) and combination level (line 1704 in executeQuerySpec), creating dual filtering paths that behave differently.",
+            "suggestion": "Clearly document and enforce a single filtering layer. Either filter only at combination level or only at individual level. Add validation to prevent double-filtering confusion."
+          },
+          {
+            "line": 1282,
+            "severity": "low",
+            "category": "best-practice",
+            "description": "No documentation of filter function contract. Users don't know what properties are available on SearchResult object, expected return type, or error handling behavior when filter throws.",
+            "suggestion": "Add JSDoc comments documenting filter signature: @param {Function} filter - Function receiving SearchResult with properties: id, score, terms, queryTerms, match, plus any stored fields. Must return boolean."
+          }
+        ],
+        "overallScore": 72,
+        "summary": "The PR introduces useful filtering functionality for complex queries and successfully extracts common result creation logic into makeResult(). However, there are significant gaps in input validation, error handling, and documentation. The dual-level filtering approach and explicit 'filter: undefined' removal indicate architectural concerns that should be addressed before merging."
+      },
+      "testCoverage": {
+        "file": "src/MiniSearch.ts",
+        "hasTests": true,
+        "testFiles": [
+          "src/MiniSearch.test.js"
+        ],
+        "untestedPaths": [
+          {
+            "type": "edge-case",
+            "location": "makeResult() method (lines 1953-1977)",
+            "priority": "critical",
+            "reasoning": "No test coverage for error conditions: when _documentIds.get(docId) returns undefined, when _storedFields.get(docId) returns undefined, or when Object.assign() fails with non-serializable values.",
+            "suggestedTest": "Test makeResult() with missing document ID and missing stored fields: const result = miniSearch.makeResult(999, { score: 10, terms: [], match: {} }); expect(result.id).toBeUndefined();"
+          },
+          {
+            "type": "edge-case",
+            "location": "Filter application in executeQuerySpec() (lines 1704-1716)",
+            "priority": "critical",
+            "reasoning": "Filter function exceptions not tested. No coverage for what happens when filter(result) throws an error - should catch and handle gracefully.",
+            "suggestedTest": "Test filter that throws: ms.search({ queries: [...], filter: () => { throw new Error('Filter error'); } }); expect(() => {...}).toThrow('Filter function failed');"
+          },
+          {
+            "type": "branch",
+            "location": "Filter return value validation (line 1711)",
+            "priority": "high",
+            "reasoning": "Filter returning falsy values (0, false, '', undefined, null) not tested. Code should validate boolean return type but currently doesn't.",
+            "suggestedTest": "Test filter with falsy returns: ms.search({ queries: [...], filter: (r) => 0 }); expect(() => {...}).toThrow('must return a boolean');"
+          },
+          {
+            "type": "edge-case",
+            "location": "Quality calculation in makeResult() (line 1960)",
+            "priority": "medium",
+            "reasoning": "Quality calculation with zero terms length not tested: quality = terms.length || 1 is correct but edge case of very long terms array performance not verified.",
+            "suggestedTest": "Test score calculation: const result = miniSearch.makeResult(1, { score: 10, terms: [], match: {} }); expect(result.score).toBe(10 * 1);"
+          },
+          {
+            "type": "edge-case",
+            "location": "Combined filter with no matching documents (lines 1704-1716)",
+            "priority": "medium",
+            "reasoning": "Filter that removes all results not tested. Code should handle empty Map correctly.",
+            "suggestedTest": "Test all-filtering filter: const results = ms.search({ queries: [...], filter: () => false }); expect(results).toEqual([]);"
+          },
+          {
+            "type": "edge-case",
+            "location": "Both individual and combination-level filters (lines 1381, 1704)",
+            "priority": "high",
+            "reasoning": "Interaction between filters at two levels not tested. What happens when query has filter AND search options have filter?",
+            "suggestedTest": "Test dual filters: ms.search({ queries: [{ queries: ['term'], filter: (r) => r.category === 'A' }], filter: (r) => r.score > 50 }); expect results to be filtered by both conditions;"
+          }
+        ],
+        "coverageEstimate": 65,
+        "summary": "The new test case for complex query filtering covers the happy path but lacks comprehensive coverage of error conditions, edge cases, and dual-filter scenarios. Critical untested paths include filter exception handling, falsy return values, missing stored fields, and interactions between multiple filtering levels."
+      },
+      "refactorings": {
+        "file": "src/MiniSearch.ts",
+        "suggestions": [
+          {
+            "type": "extract-function",
+            "location": "makeResult() method (lines 1953-1977)",
+            "impact": "high",
+            "description": "Further decompose makeResult() into separate concerns: quality calculation, SearchResult instantiation, and stored fields assignment. Currently bundles three distinct responsibilities.",
+            "before": "private makeResult (docId: number, { score, terms, match }: RawResultValue): SearchResult {\n  const quality = terms.length || 1\n  const result: SearchResult = {\n    id: this._documentIds.get(docId),\n    score: score * quality,\n    terms: Object.keys(match),\n    queryTerms: terms,\n    match\n  }\n  Object.assign(result, this._storedFields.get(docId))\n  return result\n}",
+            "after": "private makeResult (docId: number, rawValue: RawResultValue): SearchResult {\n  const result = this.createSearchResult(docId, rawValue)\n  this.assignStoredFields(result, docId)\n  return result\n}\n\nprivate createSearchResult (docId: number, { score, terms, match }: RawResultValue): SearchResult {\n  const quality = terms.length || 1\n  return {\n    id: this._documentIds.get(docId),\n    score: score * quality,\n    terms: Object.keys(match),\n    queryTerms: terms,\n    match\n  }\n}\n\nprivate assignStoredFields (result: SearchResult, docId: number): void {\n  Object.assign(result, this._storedFields.get(docId) || {})\n}",
+            "benefits": "Better testability - each concern independently verifiable. Improved maintainability - easier to modify quality calculation or field assignment separately. Enhanced reusability - createSearchResult() could be used elsewhere without field assignment logic."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "Filter application pattern (lines 1364-1381 and 1704-1716)",
+            "impact": "high",
+            "description": "Unify two-level filtering into a single applyFilter() method. The current approach with explicit 'filter: undefined' removal is implicit and confusing about filter lifecycle.",
+            "before": "// Level 1 (executeQuery, line 1364-1381)\nfor (const [docId, { score, terms, match }] of rawResults) {\n  const result = this.makeResult(docId, { score, terms, match })\n  if (searchOptionsWithDefaults.filter == null || searchOptionsWithDefaults.filter(result)) {\n    results.push(result)\n  }\n}\n\n// Level 2 (executeQuerySpec, line 1704-1716)\nconst options = { ...searchOptions, filter: undefined, ...query, queries: undefined }\nif (options.filter) {\n  for (const [docId, rawValue] of combined) {\n    const result = this.makeResult(docId, rawValue)\n    if (!options.filter(result)) combined.delete(docId)\n  }\n}",
+            "after": "private applyFilter (results: Map<number, RawResultValue>, filter?: FilterFunction): Map<number, RawResultValue> {\n  if (!filter) return results\n  const filtered = new Map(results)\n  for (const [docId, rawValue] of filtered) {\n    const result = this.makeResult(docId, rawValue)\n    if (!filter(result)) filtered.delete(docId)\n  }\n  return filtered\n}\n\n// In both executeQuery and executeQuerySpec\nconst filtered = this.applyFilter(rawResults, searchOptions.filter)\nconst results = Array.from(filtered).map(([docId, rawValue]) => this.makeResult(docId, rawValue))",
+            "benefits": "Single Responsibility - filter logic centralized. Eliminates implicit behavior - no more 'filter: undefined' hacks. Consistency - both query methods use identical filtering. Better performance - single Map iteration with explicit intent."
+          },
+          {
+            "type": "simplify",
+            "location": "Filter options handling (line 1702)",
+            "impact": "medium",
+            "description": "Replace destructuring pattern with explicit type-safe options preparation. The pattern 'const { filter, ...restOptions } = options' is a code smell indicating unclear separation of concerns.",
+            "before": "const options = { ...searchOptions, filter: undefined, ...query, queries: undefined }\nconst results = query.queries.map((subquery) => this.executeQuery(subquery, options))\nconst combined = this.combineResults(results, options.combineWith)",
+            "after": "private prepareQueryOptions (options: SearchOptions): Omit<SearchOptions, 'filter'> {\n  return {\n    combineWith: options.combineWith,\n    sortBy: options.sortBy,\n    limit: options.limit,\n    offset: options.offset\n    // filter intentionally excluded\n  }\n}\n\nconst queryOptions = this.prepareQueryOptions(options)\nconst results = query.queries.map((subquery) => this.executeQuery(subquery, queryOptions))\nconst combined = this.combineResults(results, options.combineWith)",
+            "benefits": "Explicit intent - clear why filter isn't passed to sub-queries. Type safety - TypeScript enforces contract. Self-documenting - maintainers understand separation. Eliminates destructuring magic - easier to debug."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "Score calculation in executeQuerySpec (lines 1364 and 1707)",
+            "impact": "medium",
+            "description": "Optimize to avoid duplicate scoring passes. Documents may be scored twice in multi-query scenarios: once at individual query level, then again after combination.",
+            "before": "// First pass: each query scores documents\nconst queryResults = this.executeQuery(spec.query, options) // calls makeResult() at line 1381\n\n// Second pass: scores again when combining\nconst combined = this.combineResults(results, options.combineWith)\nfor (const [docId, rawValue] of combined) {\n  const result = this.makeResult(docId, rawValue) // duplicate scoring\n}",
+            "after": "private scoreResults (results: Map<number, RawResultValue>, options: SearchOptions): SearchResult[] {\n  return Array.from(results).map(([docId, rawValue]) => this.makeResult(docId, rawValue))\n}\n\nexecuteQuerySpec (specs: QuerySpec[], options: SearchOptions): SearchResult[] {\n  const rawResults = specs.map(spec => this.executeQuery(spec.query, { ...options, skipScoring: true }))\n  const combined = this.combineResults(rawResults)\n  if (options.filter) combined = this.applyFilter(combined, options.filter)\n  return this.scoreResults(combined, options) // score only once at end\n}",
+            "benefits": "Performance - O(n) instead of O(2n) scoring operations. Clarity - single path through data. Correctness - filters applied before final scoring. Cache-friendly - fewer iterations."
+          }
+        ],
+        "summary": "The makeResult() extraction successfully eliminates code duplication, but the two-level filtering pattern and explicit 'filter: undefined' removal indicate further refactoring opportunities. The filtering logic should be unified, makeResult() could be decomposed further, and performance optimization is possible by reducing duplicate scoring passes."
+      }
+    },
+    {
+      "file": "src/MiniSearch.test.js",
+      "codeQuality": {
+        "file": "src/MiniSearch.test.js",
+        "issues": [
+          {
+            "line": 1254,
+            "severity": "low",
+            "category": "best-practice",
+            "description": "New test case for complex query filtering could benefit from additional edge case coverage (see test coverage analysis for specific gaps).",
+            "suggestion": "Add test cases for filter exceptions, falsy return values, and dual-filter scenarios as identified in test coverage analysis."
+          }
+        ],
+        "overallScore": 85,
+        "summary": "Test file quality is good with proper test structure and cleanup. The added test case follows existing patterns well. Minor improvements: const vs let consistency and removal of trailing whitespace, which were already addressed in the patch. Code cleanup is well-executed."
+      },
+      "testCoverage": {
+        "file": "src/MiniSearch.test.js",
+        "hasTests": true,
+        "testFiles": [
+          "src/MiniSearch.test.js"
+        ],
+        "untestedPaths": [
+          {
+            "type": "edge-case",
+            "location": "Filter exception handling (line 1263-1266 test logic)",
+            "priority": "critical",
+            "reasoning": "Current test only verifies successful filter execution. No test for what happens when filter function throws an error during search.",
+            "suggestedTest": "it('handles filter exceptions gracefully', () => { const results = ms.search({ queries: [{ queries: ['test'], filter: () => { throw new Error('Filter broke'); } }] }); expect(() => { ... }).toThrow('Filter function failed'); });"
+          },
+          {
+            "type": "branch",
+            "location": "Filter return value validation",
+            "priority": "high",
+            "reasoning": "Filter can return any value, but code assumes boolean. No test for non-boolean returns.",
+            "suggestedTest": "it('rejects non-boolean filter returns', () => { const results = ms.search({ queries: [{ queries: ['test'], filter: () => 'not boolean' }] }); expect(() => { ... }).toThrow(); });"
+          },
+          {
+            "type": "edge-case",
+            "location": "Filter removing all results",
+            "priority": "high",
+            "reasoning": "Current test expects 2 results. What happens when filter removes all matches?",
+            "suggestedTest": "it('handles filters that remove all results', () => { const results = ms.search({ queries: [{ queries: ['del'], filter: () => false }] }); expect(results.length).toBe(0); });"
+          },
+          {
+            "type": "edge-case",
+            "location": "Dual-level filtering (line 1254-1270)",
+            "priority": "high",
+            "reasoning": "Test uses only nested-query filters. No test for combination of search-level filter AND query-level filter.",
+            "suggestedTest": "it('applies both query-level and combination-level filters', () => { const results = ms.search({ queries: [{ queries: ['del'], filter: (r) => r.category === 'poetry' }], filter: (r) => r.score > 50 }); expect(results).toHaveBothFiltersApplied(); });"
+          },
+          {
+            "type": "edge-case",
+            "location": "Filter with other search options",
+            "priority": "medium",
+            "reasoning": "Filter tested in isolation. No test for interaction with limit, offset, or other options.",
+            "suggestedTest": "it('respects limit when combined with filter', () => { const results = ms.search({ queries: [...], filter: (r) => r.category === 'poetry', limit: 1 }); expect(results.length).toBe(1); });"
+          }
+        ],
+        "coverageEstimate": 50,
+        "summary": "New test at line 1254-1270 covers basic complex query filtering functionality. However, critical test gaps remain for error handling, filter edge cases, and interactions with other filtering levels. The existing test infrastructure is good, but additional test cases are needed before this feature is production-ready."
+      },
+      "refactorings": {
+        "file": "src/MiniSearch.test.js",
+        "suggestions": [
+          {
+            "type": "simplify",
+            "location": "New test case structure (lines 1254-1270)",
+            "impact": "low",
+            "description": "Test case is well-written and follows existing patterns. Could optionally extract test helpers for creating complex query specs if more similar tests are added.",
+            "before": "it('allows custom filtering of results in complex queries', () => {\n  const results = ms.search({\n    queries: [\n      {\n        queries: ['del'],\n        filter: ({ category }) => category === 'poetry'\n      },\n      {\n        queries: ['como'],\n        filter: ({ category }) => category === 'fiction'\n      }\n    ]\n  })\n  expect(results.length).toBe(2)\n  expect(results.map(({ category }) => category).sort()).toEqual(['fiction', 'poetry'])\n})",
+            "after": "const createFilteredQuery = (term, category) => ({\n  queries: [term],\n  filter: ({ category: c }) => c === category\n})\n\nit('allows custom filtering of results in complex queries', () => {\n  const results = ms.search({\n    queries: [\n      createFilteredQuery('del', 'poetry'),\n      createFilteredQuery('como', 'fiction')\n    ]\n  })\n  expect(results.length).toBe(2)\n  expect(results.map(({ category }) => category).sort()).toEqual(['fiction', 'poetry'])\n})",
+            "benefits": "Reduces duplication if more complex query tests are added. Makes test intent clearer. Easier to maintain complex query structures in future tests."
+          }
+        ],
+        "summary": "Test file is well-structured and follows existing patterns. The added test case is clean and properly integrated. No major refactoring needed; improvements should focus on expanding test coverage rather than restructuring."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 2,
+    "overallScore": 76,
+    "criticalIssues": 2,
+    "highPriorityTests": 5,
+    "refactoringOpportunities": 4
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "Security & Input Validation",
+      "description": "Add mandatory type validation for filter parameter. The filter function is called without checking if it's actually callable (line 1711), and return values are not validated to be boolean. This creates runtime errors and undefined behavior.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "critical",
+      "category": "Test Coverage",
+      "description": "Expand test coverage for filter error handling, edge cases, and interactions. Missing tests for filter exceptions, falsy return values, all-filtering scenarios, and dual-filter interactions (both query-level and combination-level filters together).",
+      "files": [
+        "src/MiniSearch.test.js"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Architecture",
+      "description": "Unify two-level filtering pattern. Current approach with implicit dual filtering (individual query level at line 1381 and combination level at line 1704) is confusing. Explicit 'filter: undefined' removal at line 1702 indicates design emerged organically rather than by plan. Refactor into single cohesive filtering strategy using centralized applyFilter() method.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Best Practices",
+      "description": "Fix dangerous Map mutation pattern. Using forEach with simultaneous delete operations (lines 1704-1716) is fragile. Collect IDs to delete first, then delete in separate pass to avoid iteration side effects.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Documentation",
+      "description": "Add comprehensive JSDoc documentation for filter function contract. Users don't know what properties are available on SearchResult object, expected return type (must be boolean), or error handling behavior when filter throws.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Error Handling",
+      "description": "Add error handling in makeResult() method for Object.assign() calls. If stored fields contain non-serializable values or assignment fails, error propagates uncaught (line 1970).",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Code Quality",
+      "description": "Further decompose makeResult() method. Currently bundles three concerns: quality calculation, SearchResult instantiation, and stored fields assignment. Extract into createSearchResult() and assignStoredFields() for better testability and reusability.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Performance",
+      "description": "Optimize scoring to avoid duplicate passes. Documents may be scored twice in multi-query scenarios (once at individual query level, again after combination). Refactor to score only once at the end after filtering and combining.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "Code Quality",
+      "description": "Replace destructuring pattern with explicit type-safe options preparation. The 'const { filter, ...restOptions }' pattern at line 1702 is a code smell. Use explicit prepareQueryOptions() method to clarify intent and enforce type contract.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-11-27T17:30:00Z",
+    "duration": 317666,
+    "agentVersions": {
+      "code-quality-analyzer": "1.0.0",
+      "test-coverage-analyzer": "1.0.0",
+      "refactoring-suggester": "1.0.0"
+    }
+  }
+}

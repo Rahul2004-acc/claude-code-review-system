@@ -1,0 +1,255 @@
+{
+  "pullRequest": {
+    "owner": "lucaong",
+    "repo": "minisearch",
+    "number": 295
+  },
+  "fileReviews": [
+    {
+      "file": "src/MiniSearch.ts",
+      "codeQuality": {
+        "file": "src/MiniSearch.ts",
+        "issues": [
+          {
+            "line": 1699,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "Changed from object spread with defaults to destructuring from 'weights || {}'. New pattern silently creates undefined values if defaultSearchOptions.weights is misconfigured. If weights is undefined/null, entire destructuring defaults to empty object without validation that both weight values exist.",
+            "suggestion": "Add explicit validation ensuring both fuzzy and prefix weights are always defined with guaranteed non-undefined defaults. Consider: const DEFAULT_WEIGHTS = { fuzzy: 0.45, prefix: 0.375 } as const; then use as fallback instead of relying on defaultSearchOptions.weights."
+          },
+          {
+            "line": 49,
+            "severity": "medium",
+            "category": "best-practice",
+            "description": "Type definition changed from required properties to optional (both fuzzy and prefix now have '?'). This loosens type contract - original pattern required providing both or neither. New definition allows partial objects, which could mask incomplete configurations.",
+            "suggestion": "Add JSDoc clarification or runtime validation documenting expected behavior when properties are omitted. Consider using discriminated union if certain combinations should be disallowed. Document that all omitted properties use defaults."
+          },
+          {
+            "line": 1703,
+            "severity": "medium",
+            "category": "best-practice",
+            "description": "Assumes 'defaultSearchOptions.weights.fuzzy' and 'defaultSearchOptions.weights.prefix' are always defined. If defaultSearchOptions is misconfigured, the defaults silently become undefined without TypeScript error.",
+            "suggestion": "Define DEFAULT_WEIGHTS as const with explicit values: const DEFAULT_WEIGHTS = { fuzzy: 0.45, prefix: 0.375 } as const; Use this instead of defaultSearchOptions.weights for destructuring defaults."
+          },
+          {
+            "line": 50,
+            "severity": "info",
+            "category": "style",
+            "description": "@default JSDoc annotations add documentation value but create maintenance burden - actual defaults are now hardcoded in line 1703. If defaults change, JSDoc comments can become stale without update.",
+            "suggestion": "Keep JSDoc defaults consistent with code or use inline constants. Consider extracting defaults: const WEIGHT_DEFAULTS = { fuzzy: 0.45, prefix: 0.375 }; and referencing in both JSDoc and code."
+          },
+          {
+            "line": 1699,
+            "severity": "medium",
+            "category": "maintainability",
+            "description": "Relationship between destructuring defaults and defaultSearchOptions.weights is implicit via default parameter assignment. The connection is less obvious than original object spread pattern.",
+            "suggestion": "Add inline comment: // Apply user weights over defaults: const weights = userWeights || {}. Or prefer original spread pattern for clarity: const finalWeights = { ...defaultSearchOptions.weights, ...options.weights }; then destructure from that."
+          },
+          {
+            "line": 1699,
+            "severity": "low",
+            "category": "performance",
+            "description": "Creates empty object on each call if weights is falsy ('weights || {}'), which is minor overhead in search hot path, though negligible in practice.",
+            "suggestion": "If performance critical, prefer caching defaultWeights or using the original spread pattern. For current implementation, performance impact is acceptable."
+          }
+        ],
+        "overallScore": 72,
+        "summary": "The code changes show moderate quality with several concerns around type safety, default value handling, and maintainability. The shift from required to optional weight properties and from object spread to destructuring introduces potential edge cases that need careful handling. Main issues involve silent undefined risks and reduced type contract clarity."
+      },
+      "testCoverage": {
+        "file": "src/MiniSearch.ts",
+        "hasTests": true,
+        "testFiles": [],
+        "untestedPaths": [
+          {
+            "type": "branch",
+            "location": "lines 1699-1710: undefined weights parameter",
+            "priority": "critical",
+            "reasoning": "New code explicitly handles 'weights || {}'. If weights is undefined/null, behavior must match providing no weights at all. This edge case must verify defaults are applied.",
+            "suggestedTest": "search('term') should equal search('term', { weights: undefined }) should equal search('term', { weights: null }). All should use default weights.fuzzy=0.45 and weights.prefix=0.375."
+          },
+          {
+            "type": "edge-case",
+            "location": "lines 1699-1710: partial weights (only fuzzy specified)",
+            "priority": "critical",
+            "reasoning": "With destructuring defaults, passing { fuzzy: 0.9 } must use 0.9 for fuzzy but default 0.375 for prefix. Old spread operator would behave similarly but new pattern needs explicit verification.",
+            "suggestedTest": "search('term', { weights: { fuzzy: 0.9 } }) should apply fuzzy: 0.9 and prefix: 0.375 (default). Verify both weights are used in scoring."
+          },
+          {
+            "type": "edge-case",
+            "location": "lines 1699-1710: partial weights (only prefix specified)",
+            "priority": "critical",
+            "reasoning": "Passing { prefix: 0.5 } must use 0.5 for prefix and default 0.45 for fuzzy. Critical inverse case.",
+            "suggestedTest": "search('term', { weights: { prefix: 0.5 } }) should apply prefix: 0.5 and fuzzy: 0.45 (default). Verify results differ from default-weighted search."
+          },
+          {
+            "type": "branch",
+            "location": "lines 1699-1710: falsy-but-valid value handling (fuzzy=0)",
+            "priority": "high",
+            "reasoning": "Passing 0 must NOT trigger default fallback. This boundary is critical for correct behavior.",
+            "suggestedTest": "search('term', { weights: { fuzzy: 0 } }) must respect 0, not fallback to 0.45. Assert fuzzy weight in scoring is exactly 0, results differ from search with default fuzzy weight."
+          },
+          {
+            "type": "branch",
+            "location": "lines 1699-1710: falsy-but-valid value handling (prefix=0)",
+            "priority": "high",
+            "reasoning": "Similar to fuzzy: prefix: 0 should NOT fallback to default 0.375.",
+            "suggestedTest": "search('term', { weights: { prefix: 0 } }) must use 0, not default 0.375. Verify scoring behavior differs from default-weighted search."
+          },
+          {
+            "type": "edge-case",
+            "location": "lines 1699-1710: empty weights object",
+            "priority": "high",
+            "reasoning": "Passing { } explicitly should result in both defaults being used. Must verify empty object doesnt mask defaults.",
+            "suggestedTest": "search('term', { weights: {} }) should use defaults 0.45 and 0.375, equivalent to search('term')."
+          },
+          {
+            "type": "edge-case",
+            "location": "lines 49-61: Type safety - optional fuzzy property",
+            "priority": "high",
+            "reasoning": "Type changed to optional. TypeScript must accept { prefix: 0.4 } without fuzzy property without errors.",
+            "suggestedTest": "Verify TypeScript compilation: (a) weights: { fuzzy: 0.5 }, (b) weights: { prefix: 0.4 }, (c) weights: {}, (d) no weights option. All should compile without errors."
+          },
+          {
+            "type": "branch",
+            "location": "lines 1699-1710: both weights provided",
+            "priority": "medium",
+            "reasoning": "When both fuzzy and prefix are explicitly set, neither default should apply.",
+            "suggestedTest": "search('term', { weights: { fuzzy: 0.2, prefix: 0.8 } }) must use exactly 0.2 and 0.8, never 0.45 or 0.375."
+          },
+          {
+            "type": "edge-case",
+            "location": "lines 1699-1710: null vs undefined distinction",
+            "priority": "medium",
+            "reasoning": "Passing weights: null explicitly should behave like undefined. The 'weights || {}' pattern treats both identically.",
+            "suggestedTest": "search('term', { weights: null }) should use defaults, equivalent to search('term')."
+          },
+          {
+            "type": "edge-case",
+            "location": "lines 1699-1710: both weights zero",
+            "priority": "medium",
+            "reasoning": "Passing { fuzzy: 0, prefix: 0 } is unusual but valid. Must verify zero-weighting doesnt trigger defaults.",
+            "suggestedTest": "search('term', { weights: { fuzzy: 0, prefix: 0 } }) should apply both zeros, not trigger defaults. Document expected ranking behavior."
+          },
+          {
+            "type": "function",
+            "location": "lines 1699-1710: Integration with search scoring",
+            "priority": "high",
+            "reasoning": "Extracted weights must actually affect search results. No test verifies weights change ranking.",
+            "suggestedTest": "Create search data where fuzzy/prefix matches produce different results. Test: search with { fuzzy: 1, prefix: 0 } vs { fuzzy: 0, prefix: 1 }. Verify weights actually change result ranking."
+          }
+        ],
+        "coverageEstimate": 25,
+        "summary": "Test coverage for the weight handling changes is significantly incomplete. While basic search functionality and default options behavior likely have coverage, critical edge cases introduced by the type and logic changes are untested. The refactoring from object spread to explicit defaults changes control flow, particularly for partial weight objects and falsy-but-valid values like 0."
+      },
+      "refactorings": {
+        "file": "src/MiniSearch.ts",
+        "suggestions": [
+          {
+            "type": "pattern-improvement",
+            "location": "lines 49-61 (type definition)",
+            "impact": "medium",
+            "description": "Extract weight configuration to named type alias for reusability and maintainability",
+            "before": "weights?: {\n  /**\n   * @default 0.45\n   */\n  fuzzy?: number\n  /**\n   * @default 0.375\n   */\n  prefix?: number\n}",
+            "after": "type SearchWeights = {\n  /**\n   * @default 0.45\n   */\n  fuzzy?: number\n  /**\n   * @default 0.375\n   */\n  prefix?: number\n}\n\nweights?: SearchWeights",
+            "benefits": "Extracting to named type makes codebase more maintainable. If SearchWeights is used elsewhere or needs future expansion, it is now single source of truth. Improves readability and documentation."
+          },
+          {
+            "type": "modernize",
+            "location": "lines 1699-1710 (weight merging logic)",
+            "impact": "medium",
+            "description": "Explicit destructuring with default parameters is more modern than object spread for default value handling",
+            "before": "const { fuzzy: fuzzyWeight, prefix: prefixWeight } = { ...defaultSearchOptions.weights, ...weights }",
+            "after": "const {\n  fuzzy: fuzzyWeight = defaultSearchOptions.weights.fuzzy,\n  prefix: prefixWeight = defaultSearchOptions.weights.prefix\n} = weights || {}",
+            "benefits": "More explicit about defaults, avoids creating intermediate objects, clearer that undefined values fall back to defaults. More performant and easier to understand at glance."
+          },
+          {
+            "type": "extract-function",
+            "location": "lines 1699-1710 (weight merging logic)",
+            "impact": "medium",
+            "description": "Extract weight merging logic into dedicated utility function for reusability and testability",
+            "before": "const {\n  fuzzy: fuzzyWeight = defaultSearchOptions.weights.fuzzy,\n  prefix: prefixWeight = defaultSearchOptions.weights.prefix\n} = weights || {}",
+            "after": "const { fuzzyWeight, prefixWeight } = mergeWeights(\n  weights,\n  defaultSearchOptions.weights\n)\n\nfunction mergeWeights(\n  customWeights: SearchWeights | undefined,\n  defaults: SearchWeights\n): { fuzzyWeight: number; prefixWeight: number } {\n  const { fuzzy = defaults.fuzzy, prefix = defaults.prefix } = customWeights || {}\n  return { fuzzyWeight: fuzzy, prefixWeight: prefix }\n}",
+            "benefits": "Extracting into function makes logic testable independently, reduces duplication if pattern used elsewhere, cleaner calling code. Documents intent clearly."
+          },
+          {
+            "type": "simplify",
+            "location": "Type definition documentation",
+            "impact": "low",
+            "description": "Enhance JSDoc with semantic descriptions of weight purposes",
+            "before": "/**\n * @default 0.45\n */\nfuzzy?: number",
+            "after": "/**\n * Default weight for fuzzy matching.\n * @default 0.45\n */\nfuzzy?: number",
+            "benefits": "More descriptive documentation helps developers understand what each weight controls. Improves IDE tooltips and reduces cognitive load."
+          }
+        ],
+        "summary": "The PR includes good modernization by moving to explicit destructuring with defaults. Key refactoring opportunities: (1) Extract SearchWeights to named type alias for reusability and documentation, (2) Extract weight merging into utility function for independent testability, (3) Enhance JSDoc documentation with semantic descriptions. These improvements maintain backward compatibility while improving code clarity and maintainability."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 72,
+    "criticalIssues": 1,
+    "highPriorityTests": 5,
+    "refactoringOpportunities": 4
+  },
+  "recommendations": [
+    {
+      "priority": "high",
+      "category": "Type Safety & Validation",
+      "description": "Add explicit validation or constant defaults to prevent undefined weight values propagating through the system. The current pattern relies on defaultSearchOptions.weights being correctly configured. Consider creating DEFAULT_WEIGHTS constant with guaranteed values to serve as single source of truth for defaults.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Test Coverage",
+      "description": "Add comprehensive test coverage for partial weight objects (only fuzzy or only prefix specified) and falsy-but-valid values like 0. These are critical edge cases introduced by the type change to optional properties and deserve explicit test cases. Current coverage estimated at 25%.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Integration Testing",
+      "description": "Add tests verifying that weight values actually affect search result ranking. Create test data with distinct fuzzy and prefix matches, then verify that changing weight ratios changes result order. This ensures the extracted weights are properly used in scoring logic.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Code Maintainability",
+      "description": "Extract SearchWeights to named type alias and consider extracting weight merging logic to utility function. This improves code clarity, makes defaults explicit, and enables independent testing of weight merging logic.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Documentation",
+      "description": "Enhance JSDoc comments to describe semantic meaning of each weight (what does fuzzy weight vs prefix weight control?), not just provide numeric defaults. Add comments explaining the merge strategy and default fallback behavior.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Type Safety",
+      "description": "Make implicit default fallback behavior explicit. Consider documenting in JSDoc that undefined weight properties use hardcoded defaults (fuzzy: 0.45, prefix: 0.375). Consider using readonly constants or enums for default values.",
+      "files": [
+        "src/MiniSearch.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-11-27T16:10:24Z",
+    "duration": 180204,
+    "agentVersions": {
+      "code-quality-analyzer": "1.0",
+      "test-coverage-analyzer": "1.0",
+      "refactoring-suggester": "1.0"
+    }
+  }
+}
